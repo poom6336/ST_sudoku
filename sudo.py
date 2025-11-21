@@ -1,0 +1,265 @@
+grid = []
+cell = 60
+selected = None
+button_y = 560
+is_large = False
+scale_factor = 1.0
+assist_mode = True
+current_row = 0 
+row_answer = [None]*9 
+
+
+def setup():
+    global grid, locked
+    size(1500, 1000)
+    textAlign(CENTER, CENTER)
+    textSize(24)
+    loadFile()
+    noLoop()
+
+
+def loadFile():
+    global locked
+    lines = loadStrings("sudoku.txt")
+    r = 0
+    while r < len(lines):
+        parts = lines[r].split()
+        nums = []
+        for p in parts:
+            nums.append(int(p))
+        grid.append(nums)
+        r += 1
+
+    locked = []
+    r = 0
+    while r < len(grid):
+        row_lock = []
+        c = 0
+        while c < len(grid[r]):
+            row_lock.append(grid[r][c] != 0)
+            c += 1
+        locked.append(row_lock)
+        r += 1
+
+
+def draw():
+    background(255)
+    pushMatrix()
+    scale(scale_factor)
+    drawGrid(50, 50, 540, 540)
+    drawNumbers(50, 50, 540, 540)
+    drawButtons(50, button_y)
+    drawResizeButton()
+    drawEmptyCount(620, 150)
+    drawAssistHighlight()
+    popMatrix()
+    if not assist_mode:
+        checkFinish()
+
+def drawAssistHighlight():
+    if assist_mode:
+        x_start, y_start, width, height = 50, 50, 540, 540
+        local_cell = width / 9
+        r = current_row
+        pushStyle()
+        noFill()
+        stroke(255, 0, 0)
+        strokeWeight(6)
+        rect(x_start, y_start + r*local_cell, width, local_cell)
+        popStyle()
+
+
+
+def drawGrid(x_start, y_start, width, height):
+    local_cell = width / 9
+    i = 0
+    while i <= 9:
+        if i % 3 == 0:
+            strokeWeight(4)
+        else:
+            strokeWeight(2)
+        
+        line(x_start, y_start + i * local_cell, x_start + width, y_start + i * local_cell)
+        line(x_start + i * local_cell, y_start, x_start + i * local_cell, y_start + height)
+        i += 1
+
+    if selected is not None and not assist_mode:
+        r, c = selected
+        noFill()
+        stroke(0)
+        strokeWeight(4)
+        rect(x_start + c * local_cell, y_start + r * local_cell, local_cell, local_cell)
+
+
+def drawNumbers(x_start, y_start, width, height):
+    local_cell = width / 9
+    textSize(32)
+    r = 0
+    while r < 9:
+        c = 0
+        while c < 9:
+            if grid[r][c] != 0:
+                if locked[r][c]:
+                    fill(0)
+                else:
+                    if isConflict(r, c, grid[r][c]):
+                        fill(255, 0, 0)
+                    else:
+                        fill(0, 200, 0)
+
+                text(str(grid[r][c]), 
+                     x_start + c * local_cell + local_cell/2,
+                     y_start + r * local_cell + local_cell/2)
+            c += 1
+        r += 1
+
+
+def drawButtons(x_start, y_start):
+    textSize(30)
+    i = 0
+    while i < 10:
+        x = x_start + i * 60
+        y = y_start + 50
+        fill(230)
+        strokeWeight(2)
+        rect(x, y, 60, 60, 8)
+        fill(0)
+        text(str(i), x + 30, y + 30)
+        i += 1
+
+
+def drawResizeButton():
+    x, y, w, h = 450, button_y + 130, 160, 55
+    fill(180)
+    rect(x, y, w, h, 10)
+    fill(0)
+    textSize(20)
+    if not is_large:
+        label = "Large Mode"
+    else:
+        label = "Normal Mode"
+    text(label, x + w / 2, y + h / 2)
+
+
+def count_Empty(row):
+    count = 0
+    c = 0
+    while c < 9:
+        if grid[row][c] == 0:
+            count += 1
+        c += 1
+    return count
+
+
+def drawEmptyCount(x, y):
+    fill(0)
+    textSize(26)
+    textAlign(CENTER, CENTER)
+
+    row = 0
+    while row < 9:
+        if row_answer[row] is not None:
+            label = str(row_answer[row])
+        else:
+            label = "-"
+        text(label, x+20, y - 130 + (row+1)*60)
+        row += 1
+
+
+def mousePressed():
+    global selected, is_large, scale_factor, button_y
+    global assist_mode, current_row, row_answer
+
+    mx = mouseX / scale_factor
+    my = mouseY / scale_factor
+
+    if my >= button_y + 50 and my <= button_y + 110:
+        i = int((mx - 50) // 60)
+        if 0 <= i <= 9:
+
+            if assist_mode:
+                correct = count_Empty(current_row)
+                if i == correct:
+                    row_answer[current_row] = i
+                    current_row += 1
+                    if current_row >= 9:
+                        assist_mode = False
+                        for r in range(9):
+                            for c in range(9):
+                                if grid[r][c] == 0:
+                                    selected = (r, c)
+                                    break
+                            if selected is not None:
+                                break
+                redraw()
+                return
+
+            else:
+                if selected is not None:
+                    r, c = selected
+                    if not locked[r][c]:
+                        grid[r][c] = i
+                redraw()
+                return
+
+    if (mx >= 450 and mx <= 610) and (my >= button_y + 130 and my <= button_y + 185):
+        if not is_large:
+            scale_factor = 1.35
+            is_large = True
+        else:
+            scale_factor = 1.0
+            is_large = False
+        redraw()
+        return
+
+    if not assist_mode:
+        x_start, y_start, width, height = 50, 50, 540, 540
+        local_cell = width / 9
+        if x_start <= mx <= x_start + width and y_start <= my <= y_start + height:
+            c = int((mx - x_start) // local_cell)
+            r = int((my - y_start) // local_cell)
+            if not locked[r][c]:
+                selected = (r, c)
+                redraw()
+
+def isConflict(row, col, val):
+    c = 0
+    while c < 9:
+        if c != col and grid[row][c] == val:
+            return True
+        c += 1
+    r = 0
+    while r < 9:
+        if r != row and grid[r][col] == val:
+            return True
+        r += 1
+    startR = row - row % 3
+    startC = col - col % 3
+    r = startR
+    while r < startR + 3:
+        c = startC
+        while c < startC + 3:
+            if (r != row or c != col) and grid[r][c] == val:
+                return True
+            c += 1
+        r += 1
+    return False
+
+
+def checkFinish():
+    r = 0
+    while r < 9:
+        c = 0
+        while c < 9:
+            if grid[r][c] == 0 or isConflict(r, c, grid[r][c]):
+                return False
+            c += 1
+        r += 1
+
+    background(255)
+    fill(0)
+    textSize(60)
+    textAlign(CENTER, CENTER)
+    text("You Win!", width/2, height/2)
+    noLoop()
+    return True
